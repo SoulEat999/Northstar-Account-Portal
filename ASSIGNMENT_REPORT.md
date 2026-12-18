@@ -235,44 +235,71 @@ A layered testing strategy was implemented:
 
 Results below reflect only commands genuinely executed in this environment (no fabricated metrics):
 
-### Backend (`pytest --ds=config.settings_test`)
-- **Command:** `backend\.venv\Scripts\python.exe -m pytest --ds=config.settings_test`
-- **Result:** **23 passed, 0 failed** (0.77s) — using `config.settings_test` (in-memory SQLite + `LocMemCache` + eager Celery) because Docker Desktop could not build containers while drive `C:` had `0 MB` free space.
-- **Issues caught and fixed during testing:**
+### Backend (`pytest` — Live PostgreSQL 16 & Redis 7 in Docker)
+- **Command:** `docker compose exec -T backend pytest` (`settings: config.settings`, Python 3.12.16)
+- **Result:** **23 passed, 0 failed** (22.16s) against real PostgreSQL 16 and Redis 7 containers.
+- **Earlier isolated run:** `backend\.venv\Scripts\python.exe -m pytest --ds=config.settings_test` also passed **23/23** (0.77s).
+- **Issues caught and fixed during testing & container bring-up:**
   1. `RegisterSerializer` previously skipped cross-field password mismatch validation when `accept_terms` failed field validation; refactored to return all validation errors together.
   2. Added custom JSON `handler404` and `handler500` in `config/urls.py` so unknown API routes (e.g. `/api/profile/<uuid>/`) always return clean JSON `404` responses (also resolving a Python 3.14 + Django 5.1.7 template-context copy bug on default HTML 404 pages).
+  3. Pinned `kombu==5.4.2` in `backend/requirements.txt` after the live Celery worker hit `kombu.exceptions.VersionMismatch` (`kombu 5.7.0` required `redis-py >= 6.1.0` while `requirements.txt` pins `redis==5.2.1`).
+  4. Updated `backend/entrypoint.sh` to parse `CREATE_DEMO_USER` case-insensitively (`True` / `true` / `1`), ensuring the fictitious demo account (`demo@northstar.test`) seeds automatically on startup.
+  5. Pinned `backend/Dockerfile` to `python:3.12-slim-bookworm` (bypassing a corrupted cached `python:3.12-slim` layer from the earlier host disk-full error without deleting volumes) and added `backend/.dockerignore` and `frontend/.dockerignore`.
 
 ### Django System Check & Migrations
 - `manage.py check`: **0 issues identified.**
-- `manage.py makemigrations accounts profiles`: Generated `accounts/migrations/0001_initial.py` and `profiles/migrations/0001_initial.py`.
+- `manage.py showmigrations accounts profiles` (live PostgreSQL 16): **`accounts.0001_initial [X]`** and **`profiles.0001_initial [X]`** applied cleanly alongside `auth`, `admin`, `contenttypes`, and `sessions`.
+- Demo user check (live PostgreSQL 16): `[{'email': 'demo@northstar.test', 'full_name': 'Aanya Sharma', 'is_email_verified': True}]`.
 
 ### Frontend TypeScript, Build & Unit Tests
-- `npm run typecheck` (`tsc --noEmit`): **Passed (0 errors).**
+- `docker compose exec -T frontend npm run typecheck`: **Passed (0 errors).**
+- `docker compose exec -T frontend npm test` (`vitest run`): **1 test file passed, 6 tests passed, 0 failed** (5.14s inside Docker; also 6/6 on host in 7.62s).
 - `npm run build` (`tsc -b && vite build`): **Passed** (`dist/` built in 4.28s; `index.html` 1.21 kB, CSS 25.00 kB / 5.12 kB gzip, app JS 82.56 kB / 20.32 kB gzip, `http` chunk 60.08 kB / 22.57 kB gzip, `vendor` chunk 163.15 kB / 53.34 kB gzip).
-- `npm test` (`vitest run`): **1 test file passed, 6 tests passed, 0 failed** (7.62s).
 
-### Docker Compose Runtime, Live Mailpit & Playwright E2E Status
+### Docker Compose Stack & Health Checks
 - `docker compose config --quiet`: **Passed (exit 0).**
-- Full container build (`docker compose build`): **Blocked on this workstation** because host drive `C:` has `0 MB` free space, causing Docker Desktop's WSL2 volume (`C:\Users\KIIT\AppData\Local\Docker\wsl\disk\docker_data.vhdx`) to remount read-only (`metadata_v2.db: read-only file system`).
-- Consequently, live end-to-end verification against **PostgreSQL 16 + Redis 7 + Mailpit + Celery + Gunicorn**, Playwright E2E execution, and genuine runtime screenshot capture are **pending** until drive `C:` space is freed or Docker Desktop's disk location is moved to drive `D:` (149+ GB free). No 10,000-user load test has been executed.
+- `docker compose up -d --build`: **All 6 services running** after migrating Docker Desktop storage to `D:\DockerData\DockerDesktopWSL`:
+  - `db` (`postgres:16-alpine`): `healthy`
+  - `redis` (`redis:7-alpine`): `healthy`
+  - `mailpit` (`axllent/mailpit:latest`): `healthy` (`GET /livez` → HTTP `200 OK`)
+  - `backend` (`gunicorn config.wsgi:application`): `healthy` (`GET http://localhost:8000/api/health/` → `{"success":true,"status":"ok","services":{"database":"ok","cache":"ok"}}`)
+  - `celery` (`celery -A config worker`): connected to `redis://redis:6379/1`, registered both email tasks, and confirmed `ready`
+  - `frontend` (Vite dev server): running on `http://localhost:5173`; same-origin proxy `GET http://localhost:5173/api/health/` → `{"success":true,"status":"ok","services":{"database":"ok","cache":"ok"}}`
+
+### Live Playwright End-to-End Tests & Mailpit Email Delivery
+- **Command:** `node verify_and_capture.mjs` (Playwright Chromium v1260 against live Docker stack)
+- **Result:** **All 14 steps passed** (18s):
+  - Landing page render & screenshot
+  - Registration form submission & redirect to `/verify-email`
+  - Asynchronous Celery task delivered branded HTML+text verification email to Mailpit (`id=7JMh3dmHchtIkZ2TITLLDb`, Mailpit HTML Check **93%**)
+  - Unverified login blocked with `"verify your email address before signing in"`
+  - 6-digit OTP verification succeeded & redirected to `/login`
+  - Login succeeded, dashboard loaded personalised user info, session survived full page reload
+  - Logout cleared session and redirected `/dashboard` → `/login`
+  - Forgot-password returned generic anti-enumeration confirmation & delivered reset OTP email via Celery → Mailpit
+  - Password reset succeeded & login with the **new** password succeeded
+- **Celery log privacy audit:** Worker logs recorded `user_id` and delivery status only; **no plaintext OTP codes** were logged.
+
+### Load Testing Status
+- No 10,000-user load test has been executed against this local academic setup. A staged test plan ([`docs/load-testing-plan.md`](docs/load-testing-plan.md)) and optional k6 script ([`tests/load/k6_auth_load_test.js`](tests/load/k6_auth_load_test.js)) are included.
 
 ---
 
 ## 20. Application Screenshots
 
-Live screenshots should be stored in `screenshots/` using `tests/frontend/e2e/verify_and_capture.mjs` once Docker Compose is running:
+All **9 genuine screenshots** were captured automatically from the live Docker Compose stack via [`tests/frontend/e2e/verify_and_capture.mjs`](tests/frontend/e2e/verify_and_capture.mjs) and visually inspected:
 
-1. `01-landing-page.png` — Landing page
-2. `02-registration-page.png` — Registration form
-3. `03-email-otp-verification.png` — 6-digit OTP verification screen
-4. `04-mailpit-verification-email.png` — Branded verification email in Mailpit
-5. `05-login-page.png` — Login page
-6. `06-forgot-password.png` — Forgot password confirmation
-7. `07-password-reset.png` — Password reset form
-8. `08-personalised-dashboard.png` — Personalised dashboard
-9. `09-post-logout.png` — Post-logout login screen
-
-*(No mockups are substituted in place of genuine running screenshots.)*
+| # | File | Screen |
+|---|---|---|
+| 1 | [`screenshots/01-landing-page.png`](screenshots/01-landing-page.png) | Landing page with hero, security posture card, and architecture overview |
+| 2 | [`screenshots/02-registration-page.png`](screenshots/02-registration-page.png) | Registration form with live password strength meter |
+| 3 | [`screenshots/03-email-otp-verification.png`](screenshots/03-email-otp-verification.png) | 6-digit OTP verification screen with resend countdown (`Resend in 56s`) |
+| 4 | [`screenshots/04-mailpit-verification-email.png`](screenshots/04-mailpit-verification-email.png) | Branded HTML verification email inside Mailpit Web UI (HTML Check 93%) |
+| 5 | [`screenshots/05-login-page.png`](screenshots/05-login-page.png) | Login page showing verified confirmation banner |
+| 6 | [`screenshots/06-forgot-password.png`](screenshots/06-forgot-password.png) | Forgot password page with generic anti-enumeration response |
+| 7 | [`screenshots/07-password-reset.png`](screenshots/07-password-reset.png) | Password reset form with 6-digit reset OTP and strength rules |
+| 8 | [`screenshots/08-personalised-dashboard.png`](screenshots/08-personalised-dashboard.png) | Personalised dashboard after reload showing verification status & active session |
+| 9 | [`screenshots/09-post-logout.png`](screenshots/09-post-logout.png) | Post-logout login page showing secure sign-out confirmation |
 
 ---
 
@@ -328,4 +355,4 @@ Proposed cloud deployment diagram: [`docs/cloud-scalability.mmd`](docs/cloud-sca
 
 ## 23. Conclusion
 
-Northstar demonstrates how a well-structured modular monolith can implement all six academic authentication requirements cleanly while adhering to modern security principles: PBKDF2 password hashing, HMAC-hashed single-use OTPs with row-level transaction locking, asynchronous email delivery via Celery and Mailpit, HttpOnly server-side sessions backed by PostgreSQL and Redis, CSRF protection, anti-enumeration recovery flows, and strict per-user profile isolation. Automated backend unit tests (23/23 passed), frontend unit tests (6/6 passed), and TypeScript/Vite builds succeeded cleanly. Once host disk space on drive `C:` is available for Docker Desktop, the full containerised stack and Playwright screenshot suite can be executed directly with the provided scripts and commands.
+Northstar demonstrates how a well-structured modular monolith can implement all six academic authentication requirements cleanly while adhering to modern security principles: PBKDF2 password hashing, HMAC-hashed single-use OTPs with row-level transaction locking, asynchronous email delivery via Celery and Mailpit, HttpOnly server-side sessions backed by PostgreSQL and Redis, CSRF protection, anti-enumeration recovery flows, and strict per-user profile isolation. All six Docker Compose services ran cleanly, live backend tests (23/23 against PostgreSQL 16 and Redis 7), frontend tests (6/6), TypeScript/Vite checks, and all 14 Playwright end-to-end steps (including live Mailpit email OTP extraction and all 9 genuine screenshots) passed.

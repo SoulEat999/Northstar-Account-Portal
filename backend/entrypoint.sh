@@ -8,9 +8,13 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
   python manage.py collectstatic --noinput
 fi
 
-if [ "${CREATE_DEMO_USER:-false}" = "true" ] && [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-  echo "Ensuring fictitious demo account exists..."
-  python manage.py create_demo_user
-fi
+case "$(printf '%s' "${CREATE_DEMO_USER:-false}" | tr '[:upper:]' '[:lower:]')" in
+  true|1|yes|on)
+    if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
+      echo "Ensuring fictitious demo account exists..."
+      python manage.py create_demo_user
+    fi
+    ;;
+esac
 
 exec "$@"
