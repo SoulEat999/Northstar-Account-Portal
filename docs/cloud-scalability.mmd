@@ -1,0 +1,46 @@
+flowchart TB
+    U["Up to 10,000 Concurrent Users<br/>(Global Web & Mobile Traffic)"] --> WAF["AWS WAF<br/>(DDoS / Bot / OWASP Rules)"]
+    WAF --> CF["Amazon CloudFront (CDN)<br/>Edge Caching · TLS · Brotli/Gzip"]
+
+    CF -->|Static Assets /*| S3["Amazon S3<br/>(Compiled React SPA Bundle)"]
+    CF -->|/api/* Same-Origin Origin| ALB["Application Load Balancer (ALB)<br/>TLS Termination · /api/health/ Checks"]
+
+    subgraph VPC["AWS VPC (Multi-AZ Private Subnets)"]
+        direction TB
+        subgraph ECS["Amazon ECS on Fargate (Auto-Scaling Stateless Tasks)"]
+            direction LR
+            T1["Django / Gunicorn<br/>Task 1"]
+            T2["Django / Gunicorn<br/>Task 2"]
+            T3["Django / Gunicorn<br/>Task N..."]
+        end
+
+        ALB --> T1
+        ALB --> T2
+        ALB --> T3
+
+        RDSP["Amazon RDS PostgreSQL<br/>(Multi-AZ Primary + PgBouncer Pool)"]
+        RDSR["RDS Read Replica(s)<br/>(Optional Read Scaling)"]
+        REDIS["Amazon ElastiCache Redis<br/>(Shared Sessions, Cache, Rate Limits)"]
+        SQS["Amazon SQS<br/>(Managed Async Task Queue)"]
+        WK["ECS Fargate Celery Workers<br/>(Queue-Depth Auto-Scaling)"]
+        SES["Amazon SES<br/>(Production Transactional Email)"]
+        SM["AWS Secrets Manager<br/>(DB, Secret Key, OTP HMAC Key)"]
+        CW["Amazon CloudWatch<br/>(Logs, Metrics, Alarms)"]
+
+        ECS --> RDSP
+        RDSP -.->|Async Replication| RDSR
+        ECS -.->|Optional read-heavy queries| RDSR
+        ECS --> REDIS
+        ECS -->|Enqueue email jobs| SQS
+        SQS --> WK
+        WK --> SES
+        ECS -.-> SM
+        WK -.-> SM
+        ECS -.-> CW
+        WK -.-> CW
+        RDSP -.-> CW
+        REDIS -.-> CW
+    end
+
+    SES -.->|Verification & Reset OTPs| U
+    RDSP -.->|Automated Backups & PITR| BK["RDS Automated Backups / Snapshots"]

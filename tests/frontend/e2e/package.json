@@ -1,0 +1,12 @@
+{
+  "name": "northstar-e2e-tests",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test:e2e": "node verify_and_capture.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.51.1"
+  }
+}

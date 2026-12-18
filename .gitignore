@@ -1,0 +1,71 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Node / Frontend
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Python / Backend
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.sqlite3
+
+# Playwright / Test outputs
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local data and dumps
+pgdata/
+redisdata/
+*.sql
+*.dump
+*.bak
+media/
+staticfiles/
+
+# Logs and temp files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.iml
+
+# Private keys and credentials
+*.pem
+*.key
+*.crt
+credentials.json
+secrets.json

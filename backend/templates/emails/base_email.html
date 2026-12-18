@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}Northstar Security{% endblock %}</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f1f5f9;padding:40px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,0.06);">
+            <tr>
+              <td style="padding:28px 36px 20px;border-bottom:1px solid #e2e8f0;background-color:#ffffff;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="width:32px;height:32px;background-color:#1d4ed8;border-radius:8px;text-align:center;vertical-align:middle;color:#ffffff;font-size:18px;font-weight:700;line-height:32px;">&#10022;</td>
+                    <td style="padding-left:12px;">
+                      <div style="font-size:16px;font-weight:700;letter-spacing:0.04em;color:#0f172a;">NORTHSTAR</div>
+                      <div style="font-size:11px;font-weight:500;letter-spacing:0.06em;text-transform:uppercase;color:#64748b;">Secure Account Portal</div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px 36px;">
+                <div style="display:inline-block;padding:4px 10px;border-radius:9999px;background-color:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:16px;">
+                  {{ purpose_label }}
+                </div>
+                {% block content %}{% endblock %}
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;">
+                  <tr>
+                    <td align="center" style="padding:24px 16px;">
+                      <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#475569;margin-bottom:8px;">One-Time Verification Code</div>
+                      <div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:36px;font-weight:700;letter-spacing:0.28em;color:#0f172a;padding-left:0.28em;">{{ otp_code }}</div>
+                      <div style="font-size:13px;color:#64748b;margin-top:10px;">
+                        Valid for <strong style="color:#0f172a;">{{ expiry_minutes }} minutes</strong> &middot; Single-use only
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+                <div style="padding:14px 16px;background-color:#fffbeb;border:1px solid #fde68a;border-radius:10px;font-size:13px;line-height:1.5;color:#92400e;">
+                  <strong>Security notice:</strong> {% block security_note %}Northstar staff will never ask you for this code. If you did not initiate this request, you can safely ignore this message.{% endblock %}
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 36px 28px;border-top:1px solid #e2e8f0;background-color:#f8fafc;font-size:12px;line-height:1.5;color:#64748b;">
+                This automated message was sent to <span style="color:#0f172a;">{{ recipient_email }}</span>.<br />
+                &copy; Northstar Secure Account Portal &middot; Automated security notification
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

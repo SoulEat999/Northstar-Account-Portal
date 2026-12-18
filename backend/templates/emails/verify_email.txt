@@ -1,0 +1,15 @@
+NORTHSTAR - SECURE ACCOUNT PORTAL
+Purpose: {{ purpose_label }}
+
+Hello {{ full_name }},
+
+Thank you for creating a Northstar account. Use the 6-digit verification code below to verify your email address:
+
+    {{ otp_code }}
+
+This code is valid for {{ expiry_minutes }} minutes and can only be used once.
+
+Security Notice:
+Never share this verification code with anyone. If you did not sign up for Northstar, you can safely ignore this message and the account will remain inaccessible.
+
+This message was sent to {{ recipient_email }}.

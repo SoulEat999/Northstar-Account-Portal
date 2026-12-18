@@ -1,0 +1,59 @@
+erDiagram
+    ACCOUNTS_USER ||--|| PROFILES_USER_PROFILE : "has one"
+    ACCOUNTS_USER ||--o{ ACCOUNTS_EMAIL_OTP : "receives"
+    ACCOUNTS_USER ||--o{ ACCOUNTS_USER_SESSION : "tracks"
+
+    ACCOUNTS_USER {
+        uuid id PK
+        varchar(150) full_name
+        varchar(254) email UK "Normalized lowercase + CI unique index"
+        varchar(128) password "Django PBKDF2-SHA256 hash"
+        boolean is_email_verified "Indexed"
+        timestamptz email_verified_at "Nullable"
+        boolean is_active
+        boolean is_staff
+        boolean is_superuser
+        timestamptz date_joined
+        timestamptz last_login "Nullable"
+        timestamptz password_updated_at
+        timestamptz updated_at
+        integer session_epoch "Incremented on full revocation"
+    }
+
+    PROFILES_USER_PROFILE {
+        uuid user_id PK,FK "References accounts_user.id"
+        varchar(120) organization
+        varchar(120) role_title
+        varchar(120) location
+        varchar(64) timezone "Default UTC"
+        text bio "Max 500 chars"
+        timestamptz updated_at
+    }
+
+    ACCOUNTS_EMAIL_OTP {
+        uuid id PK
+        uuid user_id FK "References accounts_user.id"
+        varchar(32) purpose "email_verification | password_reset"
+        varchar(128) otp_hash "HMAC-SHA256(key, user_id:purpose:otp)"
+        timestamptz expires_at "Created + 10 minutes"
+        smallint attempts "Max 5 before invalidation"
+        timestamptz consumed_at "Nullable, single-use marker"
+        timestamptz invalidated_at "Nullable, superseded/expired/locked"
+        timestamptz created_at
+    }
+
+    ACCOUNTS_USER_SESSION {
+        uuid id PK
+        uuid user_id FK "References accounts_user.id"
+        varchar(64) session_key UK "Maps to django_session"
+        varchar(255) user_agent
+        inet ip_address "Nullable"
+        timestamptz created_at
+        timestamptz last_seen_at
+    }
+
+    DJANGO_SESSION {
+        varchar(40) session_key PK
+        text session_data "Includes auth_epoch"
+        timestamptz expire_date
+    }

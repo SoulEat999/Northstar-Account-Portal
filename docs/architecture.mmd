@@ -1,0 +1,22 @@
+flowchart TB
+    U["Users (Web Browser)"] -->|HTTPS / HTTP| FE["React + TypeScript SPA<br/>(Vite Dev Proxy / Nginx Reverse Proxy)<br/>http://localhost:5173"]
+    FE -->|Same-origin REST API /api/*<br/>HttpOnly Session Cookie + X-CSRFToken| RP["Reverse Proxy / API Gateway<br/>(Vite Proxy in Dev, Nginx / ALB in Prod)"]
+
+    subgraph BE["Django + DRF Modular Monolith (Gunicorn)"]
+        direction LR
+        AUTH["Accounts Module<br/>(Custom User, Auth, OTP, Sessions, Rate Limit)"]
+        PROF["Profiles Module<br/>(Scoped User Profile CRUD)"]
+        VAL["Validation & Security Layer<br/>(DRF Serializers, Password Validators, CSRF, Epoch Auth)"]
+        AUTH --> VAL
+        PROF --> VAL
+    end
+
+    RP --> BE
+
+    BE -->|ACID Transactions & row locks| PG[("PostgreSQL 16<br/>Users, EmailOTP, UserProfile,<br/>UserSession, django_session")]
+    BE -->|Cache, Sessions, Rate Limits| RD[("Redis 7<br/>DB 0: Cache & Rate Limits<br/>DB 1: Celery Broker<br/>DB 2: Celery Results")]
+
+    AUTH -.->|Enqueue OTP email tasks| RD
+    RD -->|Consume tasks| CW["Celery Worker<br/>(Async Email Delivery + Retries)"]
+    CW -->|SMTP :1025| MP["Mailpit (Local SMTP + Web UI)<br/>http://localhost:8025<br/>(Amazon SES in Prod)"]
+    MP -.->|Verification / Reset OTP| U

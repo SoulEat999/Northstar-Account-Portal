@@ -1,0 +1,54 @@
+sequenceDiagram
+    autonumber
+    actor User as User (Browser)
+    participant FE as React Frontend
+    participant API as Django REST API
+    participant DB as PostgreSQL
+    participant Redis as Redis Cache / Broker
+    participant Worker as Celery Worker
+    participant Mailpit as Mailpit SMTP
+
+    Note over User,Mailpit: 1. Registration & Email Verification
+    User->>FE: Submit full name, email, password, terms
+    FE->>API: GET /api/auth/csrf/ (initial bootstrap)
+    API-->>FE: Set csrftoken cookie + JSON token
+    FE->>API: POST /api/auth/register/ + X-CSRFToken
+    API->>DB: TX: Create User (verified=false), Profile, hashed OTP
+    API->>Redis: Enqueue send_verification_otp_email (after commit)
+    API-->>FE: 201 Created (email_queued=true)
+    Worker->>Redis: Pop OTP task
+    Worker->>Mailpit: Send branded HTML + text 6-digit OTP email
+    User->>Mailpit: Retrieve 6-digit OTP
+    User->>FE: Enter 6-digit OTP
+    FE->>API: POST /api/auth/verify-email/
+    API->>DB: TX (SELECT FOR UPDATE): Verify HMAC, consume OTP, set verified=true
+    API-->>FE: 200 OK
+
+    Note over User,Mailpit: 2. Login, Dashboard & Logout
+    User->>FE: Enter email & password
+    FE->>API: POST /api/auth/login/
+    API->>Redis: Check per-IP and per-email rate limits
+    API->>DB: Authenticate hash & confirm is_email_verified=true
+    API->>DB: Create session (auth_epoch) + UserSession row
+    API->>Redis: Cache session
+    API-->>FE: 200 OK + HttpOnly northstar_sessionid cookie
+    FE->>API: GET /api/auth/me/ & GET /api/profile/
+    API-->>FE: 200 OK (scoped to request.user)
+    User->>FE: Click Sign Out
+    FE->>API: POST /api/auth/logout/
+    API->>DB: Delete session & UserSession
+    API->>Redis: Evict cached session
+    API-->>FE: 200 OK (clear cookie)
+
+    Note over User,Mailpit: 3. Password Recovery
+    User->>FE: Submit email on Forgot Password
+    FE->>API: POST /api/auth/password/forgot/
+    API->>DB: If user exists, invalidate old OTP & store new hashed reset OTP
+    API->>Redis: Enqueue send_password_reset_otp_email
+    API-->>FE: 200 OK (generic anti-enumeration message)
+    Worker->>Mailpit: Deliver reset OTP email
+    User->>FE: Enter email, OTP, new password
+    FE->>API: POST /api/auth/password/reset/
+    API->>DB: TX (SELECT FOR UPDATE): Verify & consume OTP, update password
+    API->>DB: Increment session_epoch, delete tracked sessions
+    API-->>FE: 200 OK (all prior sessions invalidated)
